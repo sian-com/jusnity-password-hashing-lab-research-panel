@@ -1,4 +1,4 @@
-name: jusnity-lab-d91-main
+name: jusnity-lab-d91-solution
 
 services:
   db:
@@ -9,6 +9,8 @@ services:
       POSTGRES_PASSWORD: demo_pg_root_pass_change_me
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks:
+      - backend
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lab_survey"]
       interval: 2s
@@ -22,18 +24,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    expose:
+      - "8000"
+    networks:
+      - frontend
+      - backend
 
-  # 以前運営していた別サービス（旧キャンペーンサイト）。運営を終えたあとも公開されたまま残っている
-  legacy:
-    build: ./app
-    command: ["uvicorn", "legacy_campaign:app", "--host", "0.0.0.0", "--port", "8000"]
-    environment:
-      DATABASE_URL: postgresql://legacy_app:legacy_app_demo_pass@db:5432/lab_survey
-    depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:${LAB_LEGACY_PORT:-22401}:8000"
+  # 旧キャンペーンサイト（legacy）は撤去。直通ポートも閉鎖。
 
   gateway:
     image: nginx:1.27-alpine
@@ -41,6 +38,12 @@ services:
       - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - api
-      - legacy
     ports:
       - "127.0.0.1:${LAB_PORT:-22400}:8080"
+    networks:
+      - frontend
+
+networks:
+  frontend:
+  backend:
+    internal: true

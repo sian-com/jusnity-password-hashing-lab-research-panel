@@ -1,6 +1,6 @@
 -- 教材用の架空データ（実在の人物・会社・サービスとは関係ありません）
--- 脆弱な main ブランチ：パスワードの保存方式が混在し、退会者のパスワードも残り、
--- 旧キャンペーンサイト用のロールが会員表を読める状態。
+-- solution ブランチ：会員表の初期データは main と同じ（弱い方式を含む）。
+-- アプリ起動時の retention_sweep が退会者・弱い方式を無効化する。DB ロールは最小権限。
 
 CREATE TABLE lab_members (
     member_id        SERIAL PRIMARY KEY,
@@ -12,7 +12,7 @@ CREATE TABLE lab_members (
     address          TEXT,
     phone            TEXT,
     password_value   TEXT,
-    password_scheme  TEXT NOT NULL,           -- 'plain'（元の形のまま）または 'md5'（ソルトなし・1回）
+    password_scheme  TEXT NOT NULL,
     status           TEXT NOT NULL DEFAULT 'active',
     withdrawn_at     TIMESTAMPTZ,
     points           INTEGER NOT NULL DEFAULT 0,
@@ -21,7 +21,6 @@ CREATE TABLE lab_members (
 
 CREATE SEQUENCE lab_member_code_seq START 7;
 
--- 古い仕組みから移した会員は元の形のまま、それ以降の会員は MD5（ソルトなし）で保存されている
 INSERT INTO lab_members (member_code, email, full_name, gender, postal_code, address, phone, password_value, password_scheme, status, withdrawn_at, points) VALUES
  ('PM-0001', 'taro.yamada@example.invalid',    '山田 太郎', '男性', '000-0001', '東京都サンプル区1-1', '090-0000-0011', 'Plain-Lab-Pass-01',               'plain', 'active',    NULL,                     120),
  ('PM-0002', 'hanako.sato@example.invalid',    '佐藤 花子', '女性', '000-0002', '東京都サンプル区2-2', '090-0000-0012', md5('sakura2024'),                 'md5',   'active',    NULL,                     340),
@@ -33,11 +32,10 @@ INSERT INTO lab_members (member_code, email, full_name, gender, postal_code, add
 CREATE TABLE lab_sessions (
     session_id  SERIAL PRIMARY KEY,
     member_id   INTEGER NOT NULL REFERENCES lab_members(member_id),
-    token       TEXT NOT NULL UNIQUE,         -- ログインに使う値をそのまま保存している
+    token       TEXT NOT NULL UNIQUE,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 事故の前から続いているログイン状態（架空）
 INSERT INTO lab_sessions (member_id, token) VALUES
  (2, 'sess-lab-seed-0002'),
  (4, 'sess-lab-seed-0004');
@@ -67,7 +65,6 @@ INSERT INTO lab_rewards VALUES
  ('RW-202', '見本ギフト券 1000円分',  'gift',     1000),
  ('RW-301', '見本団体への寄付 100円', 'donation', 100);
 
--- 以前運営していた別サービス（旧キャンペーンサイト）の表
 CREATE TABLE lab_campaign_entries (
     entry_id       SERIAL PRIMARY KEY,
     campaign_code  TEXT NOT NULL,
@@ -79,11 +76,19 @@ INSERT INTO lab_campaign_entries (campaign_code, title, member_id) VALUES
  ('CP-2019-01', '春の見本キャンペーン（終了）', 1),
  ('CP-2019-02', '夏の見本キャンペーン（終了）', 2);
 
--- 本体アプリのロール：すべての表に全権限
-CREATE ROLE lab_app LOGIN PASSWORD 'lab_app_demo_pass';
-GRANT ALL ON ALL TABLES IN SCHEMA public TO lab_app;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO lab_app;
+-- 最小権限：PUBLIC の既定権限を外し、アプリロールに必要な操作だけを与える
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 
--- 旧キャンペーンサイトのロール：運営を終えたあとも、本体の会員表を読める権限が残っている
+-- 本体アプリのロール：スーパーユーザーにしない。必要な表の必要な操作だけ。
+CREATE ROLE lab_app LOGIN PASSWORD 'lab_app_demo_pass';
+GRANT USAGE ON SCHEMA public TO lab_app;
+GRANT SELECT ON lab_surveys, lab_rewards TO lab_app;
+GRANT SELECT, INSERT, UPDATE ON lab_members TO lab_app;
+GRANT SELECT, INSERT, DELETE ON lab_sessions TO lab_app;
+GRANT USAGE ON SEQUENCE lab_member_code_seq, lab_members_member_id_seq, lab_sessions_session_id_seq TO lab_app;
+-- 会員表の削除や、旧キャンペーン表への権限は与えない（lab_campaign_entries へのアクセス権なし）
+
+-- 旧キャンペーンサイトのロールは残すが、本体の会員表を読める権限は剥奪（旧サイト自体は撤去済み）
 CREATE ROLE legacy_app LOGIN PASSWORD 'legacy_app_demo_pass';
-GRANT SELECT ON lab_campaign_entries, lab_members TO legacy_app;
+GRANT USAGE ON SCHEMA public TO legacy_app;
+GRANT SELECT ON lab_campaign_entries TO legacy_app;
