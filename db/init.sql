@@ -32,13 +32,15 @@ INSERT INTO lab_members (member_code, email, full_name, gender, postal_code, add
 CREATE TABLE lab_sessions (
     session_id  SERIAL PRIMARY KEY,
     member_id   INTEGER NOT NULL REFERENCES lab_members(member_id),
-    token       TEXT NOT NULL UNIQUE,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL DEFAULT now() + interval '24 hours'
 );
 
-INSERT INTO lab_sessions (member_id, token) VALUES
- (2, 'sess-lab-seed-0002'),
- (4, 'sess-lab-seed-0004');
+-- 事故の前から続いているログイン状態（SHA-256 表現・起動時の retention_sweep で失効させる）
+INSERT INTO lab_sessions (member_id, token_hash) VALUES
+ (2, '9dbfcdd818db8eb24434369be16404dac3b5e725d23ff56d5404fe1230b13f4b'),
+ (4, '580d3d480b89af58cab62111598911e8873fe23dda89cb37294246f10c7335b3');
 
 CREATE TABLE lab_surveys (
     survey_code    TEXT PRIMARY KEY,

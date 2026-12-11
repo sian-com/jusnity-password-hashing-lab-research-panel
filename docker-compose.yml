@@ -27,7 +27,7 @@ services:
     expose:
       - "8000"
     networks:
-      - frontend
+      - app_net
       - backend
 
   # 旧キャンペーンサイト（legacy）は撤去。直通ポートも閉鎖。
@@ -41,9 +41,12 @@ services:
     ports:
       - "127.0.0.1:${LAB_PORT:-22400}:8080"
     networks:
-      - frontend
+      - edge
+      - app_net
 
 networks:
-  frontend:
+  edge:
+  app_net:
+    internal: true
   backend:
     internal: true
